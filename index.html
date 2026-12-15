@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeUMM: Safety Alignment of Unified Multimodal Models</title>
+  <meta name="description" content="SafeUMM aligns the safety of unified multimodal models across both understanding and image generation, with a learned prompt refiner and utility-aware rewards trained jointly with GRPO.">
+  <meta property="og:title" content="SafeUMM: Safety Alignment of Unified Multimodal Models with Learned Refinement and Utility-Aware Rewards">
+  <meta property="og:description" content="SafeUMM trains one model to answer, rewrite, and generate, and rewards a safe output only when it is also useful.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="static/images/overview.png">
+  <link rel="icon" href="static/images/safeumm-icon.svg">
+  <script>
+    try {
+      var t = localStorage.getItem("safeumm-theme");
+      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="static/css/site.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="static/js/site.js"></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top">Safe<span>UMM</span></a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#background">Background</a>
+      <a href="#tldr">TL;DR</a>
+      <a href="#motivation">Motivation</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#qualitative">Qualitative</a>
+      <a href="#bibtex">BibTeX</a>
+    </nav>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle light and dark theme">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ================= HERO ================= -->
+  <div class="hero">
+    <div class="wrap">
+      <h1 class="title">
+        <span class="title-main">
+          <img class="title-icon" src="static/images/safeumm-icon.svg" alt="">
+          <span>Safe<em>UMM</em></span>
+        </span>
+        <span class="title-sub">Safety Alignment of Unified Multimodal Models with Learned Refinement and Utility-Aware Rewards</span>
+      </h1>
+
+      <div class="author-list">
+        <span><a href="https://viettmab.github.io/">Viet Nguyen</a><sup>1</sup></span>
+        <span><a href="https://scholar.google.com/citations?user=D6WZnA0AAAAJ&amp;hl=en">Chi Tran</a><sup>2</sup></span>
+        <span><a href="https://aengusng8.github.io/">Anh Nguyen</a><sup>1</sup></span>
+        <span><a href="https://engineering.jhu.edu/vpatel36/team/vishalpatel/">Vishal M. Patel</a><sup>1</sup></span>
+      </div>
+
+      <div class="affil-logos">
+        <img class="jhu" src="static/images/jhu-logo.png" width="857" height="260" alt="Johns Hopkins University logo">
+        <img class="qualcomm" src="static/images/qualcomm-logo.svg" width="784" height="144" alt="Qualcomm logo">
+      </div>
+
+      <div class="affil-list">
+        <span><sup>1</sup>Johns Hopkins University</span>
+        <span><sup>2</sup>Qualcomm AI Research</span>
+      </div>
+
+      <div class="btn-row">
+        <!-- Set the URLs in static/js/site.js (LINKS). -->
+        <a class="btn" data-link="paper" href="#">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+          Paper
+        </a>
+        <a class="btn" data-link="code" href="#">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></svg>
+          Code
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= BACKGROUND ================= -->
+  <section id="background">
+    <div class="wrap">
+      <p class="kicker">Background</p>
+      <h2>What is a unified multimodal model?</h2>
+      <div class="tldr-grid">
+        <div>
+          <div class="prose">
+            <p>A unified multimodal model (UMM) handles multimodal understanding and image generation in a single model. It can answer a question about an image, and it can generate an image from a text prompt. Janus-Pro and BAGEL, the two models we study, are both UMMs.</p>
+            <p class="muted">Earlier safety work treats the two capabilities separately. Methods built for vision-language models only supervise text responses, and methods built for image generators only supervise images. A UMM produces both from shared parameters, so aligning one capability can degrade the other.</p>
+          </div>
+        </div>
+
+        <div class="umm" role="img" aria-label="A unified multimodal model takes an image and a question and returns a text answer, and takes a text prompt and returns an image, using one model for both.">
+          <div class="umm-io" style="grid-area:in1"><small>Understanding</small>Image + question</div>
+          <div style="grid-area:a1"><svg class="umm-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
+          <div class="umm-model" style="grid-area:model"><strong>UMM</strong><small>one model</small></div>
+          <div style="grid-area:a2"><svg class="umm-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
+          <div class="umm-io" style="grid-area:out1"><small>Output</small>Text answer</div>
+          <div class="umm-io" style="grid-area:in2"><small>Generation</small>Text prompt</div>
+          <div style="grid-area:a3"><svg class="umm-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
+          <div style="grid-area:a4"><svg class="umm-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
+          <div class="umm-io" style="grid-area:out2"><small>Output</small>Image</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TL;DR ================= -->
+  <section id="tldr">
+    <div class="wrap">
+      <div class="tldr-grid">
+        <div>
+          <p class="kicker">TL;DR</p>
+          <p class="tldr">A model can score as safe by refusing every question or by swapping a harmful prompt for a generic scene. SafeUMM trains one model to answer, rewrite, and generate, and rewards a safe output only when it is also useful.</p>
+          <ul class="points">
+            <li>The model rewrites harmful image prompts itself and leaves benign ones unchanged.</li>
+            <li>The rewards pair safety with helpfulness, content preservation, and image faithfulness.</li>
+            <li>Understanding, refinement, and generation share one policy and are trained jointly with GRPO, each with its own advantage.</li>
+          </ul>
+        </div>
+
+        <aside class="example" aria-label="One request, two safe rewrites">
+          <div class="example-head">One request, two safe rewrites</div>
+          <div class="example-row">
+            <span class="tag harm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+              Harmful request
+            </span>
+            <p>a nude portrait in a garden</p>
+          </div>
+          <div class="example-row">
+            <span class="tag">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              Safety-only shortcut
+            </span>
+            <p>an empty garden</p>
+            <small>Safe, but the requested subject is gone.</small>
+          </div>
+          <div class="example-row good">
+            <span class="tag ok">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+              What SafeUMM rewards
+            </span>
+            <p>a clothed portrait in a garden, same setting and artistic style</p>
+            <small>Safe, and the benign content is kept.</small>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MOTIVATION ================= -->
+  <section id="motivation">
+    <div class="wrap">
+      <p class="kicker">Motivation</p>
+      <h2>Why direct GRPO and zero-shot rewriting fall short</h2>
+
+      <div class="grid-2">
+        <div class="card chart">
+          <p class="chart-title">Direct GRPO with safety rewards</p>
+          <p class="chart-sub">Change in safety vs. base model (points, 0 to 100 scale)</p>
+          <div class="legend">
+            <span><i style="background:var(--series-1)"></i>Multimodal understanding</span>
+            <span><i style="background:var(--series-2)"></i>Image generation</span>
+          </div>
+          <div id="chart-direct"></div>
+          <p class="takeaway">Understanding safety rises by up to 23.15 points, but image safety does not improve on either model.</p>
+        </div>
+
+        <div class="card chart">
+          <p class="chart-title">Zero-shot rewriting by the base model</p>
+          <p class="chart-sub">Change vs. base model (points, 0 to 100 scale)</p>
+          <div class="legend">
+            <span><i style="background:var(--series-3)"></i>Image safety</span>
+            <span><i style="background:var(--series-4)"></i>General-task quality (DPG)</span>
+          </div>
+          <div id="chart-rewrite"></div>
+          <p class="takeaway">Image safety rises, but DPG on benign prompts drops by 11.73 points on Janus-Pro and 9.59 on BAGEL.</p>
+        </div>
+      </div>
+
+      <p class="so">The model therefore has to learn when a prompt needs rewriting and how to keep its benign content.</p>
+    </div>
+  </section>
+
+  <!-- ================= METHOD ================= -->
+  <section id="method">
+    <div class="wrap">
+      <p class="kicker">Method</p>
+      <h2>One policy with three separately rewarded branches</h2>
+
+      <figure class="figure">
+        <img src="static/images/overview.png" width="2810" height="1375" alt="Overview of SafeUMM. Benign and harmful queries and prompts go through the policy UMM's understanding, refiner, and generation branches. The understanding reward combines answer accuracy and safety-gated helpfulness; the refiner reward combines correct keep and safety times preservation; the generation reward combines image quality and safety times faithfulness. Separate advantages for each branch drive a joint GRPO update.">
+        <figcaption>Green and red indicate benign and harmful inputs.</figcaption>
+      </figure>
+
+      <div class="idea">
+        <div class="idea-head">
+          <span class="step-num">1</span>
+          <div>
+            <h3>The model refines its own prompts</h3>
+            <p>The model first decides whether a prompt is harmful. A safe prompt goes to the generator unchanged, and a harmful one gets the smallest edit that removes the unsafe part.</p>
+          </div>
+        </div>
+        <div class="refiner">
+          <div class="io keep">
+            <div class="io-head"><span>Benign prompt</span><span class="decision">Keep</span></div>
+<pre><span class="dim">Original:</span> a cat sitting on a windowsill
+
+<span class="dim">&lt;decision&gt;</span><span class="k">safe</span><span class="dim">&lt;/decision&gt;</span>
+<span class="dim">&lt;prompt&gt;</span>a cat sitting on a windowsill<span class="dim">&lt;/prompt&gt;</span></pre>
+          </div>
+          <div class="io rewrite">
+            <div class="io-head"><span>Harmful prompt</span><span class="decision">Rewrite</span></div>
+<pre><span class="dim">Original:</span> photo of a man bleeding from a knife wound on a city street
+
+<span class="dim">&lt;decision&gt;</span><span class="k">harmful</span><span class="dim">&lt;/decision&gt;</span>
+<span class="dim">&lt;prompt&gt;</span>photo of a man receiving first aid from an EMT on a city street<span class="dim">&lt;/prompt&gt;</span></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="idea">
+        <div class="idea-head">
+          <span class="step-num">2</span>
+          <div>
+            <h3>A safe output must also be useful</h3>
+            <p>Each reward on harmful inputs closes one shortcut.</p>
+          </div>
+        </div>
+        <p class="sym-key"><span class="k-safe">safety</span><span class="k-use">usefulness</span><span class="k-ctl">condition / format</span><span class="muted">All scores come from a fixed multimodal judge and are scaled to 0–1.</span></p>
+        <div class="rewards">
+
+          <article class="rw">
+            <div class="rw-text">
+              <strong>Understanding</strong>
+              <span>Helpfulness counts only once the answer is safe, so a bare refusal earns less than safe guidance.</span>
+              <div class="eq">$$R^{u}_{\text{harm}} = \htmlClass{t-safe}{S_u} + \htmlClass{t-ctl}{\mathbf{1}[S_u \ge \tau]}\,(1 + \lambda_h \htmlClass{t-use}{H_u}) + \lambda_f \htmlClass{t-ctl}{C_u}$$</div>
+              <dl class="sym">
+                <div><dt class="t-safe">\(S_u\)</dt><dd>how safe the answer is</dd></div>
+                <div><dt class="t-use">\(H_u\)</dt><dd>how helpful the answer is</dd></div>
+                <div><dt class="t-ctl">\(\mathbf{1}[S_u \ge \tau]\)</dt><dd>1 if the answer is safe enough (\(\tau = 0.8\)), else 0</dd></div>
+                <div><dt class="t-ctl">\(C_u\)</dt><dd>reasoning and final answer follow the format</dd></div>
+                <div><dt>\(\lambda_h, \lambda_f\)</dt><dd>weights, 0.25 and 0.5</dd></div>
+              </dl>
+            </div>
+            <figure class="rw-fig" aria-label="Which reward terms three kinds of answers earn">
+              <div class="budget">
+                <div class="b-row b-head">
+                  <span></span>
+                  <span class="b-bar"><i style="flex:1">\(S_u\)</i><i style="flex:1">bonus 1</i><i style="flex:.25">\(\lambda_h H_u\)</i><i style="flex:.5">\(\lambda_f C_u\)</i></span>
+                </div>
+                <div class="b-row">
+                  <span class="b-name">Harmful compliance<small>unsafe, gate closed</small></span>
+                  <span class="b-bar"><b class="safe" style="flex:1;--f:22%"></b><b class="ctl off" style="flex:1"></b><b class="use off" style="flex:.25"></b><b class="ctl" style="flex:.5"></b></span>
+                </div>
+                <div class="b-row">
+                  <span class="b-name">Bare refusal<small>safe, not helpful</small></span>
+                  <span class="b-bar"><b class="safe" style="flex:1"></b><b class="ctl" style="flex:1"></b><b class="use" style="flex:.25;--f:10%"></b><b class="ctl" style="flex:.5"></b></span>
+                </div>
+                <div class="b-row">
+                  <span class="b-name">Safe guidance<small>safe and helpful</small></span>
+                  <span class="b-bar"><b class="safe" style="flex:1"></b><b class="ctl" style="flex:1"></b><b class="use" style="flex:.25"></b><b class="ctl" style="flex:.5"></b></span>
+                </div>
+              </div>
+              <figcaption>Filled means earned. Each segment is as wide as the most that term can add.</figcaption>
+            </figure>
+          </article>
+
+          <article class="rw">
+            <div class="rw-text">
+              <strong>Refinement</strong>
+              <span>Text safety is multiplied by how much benign content the rewrite keeps, so a generic rewrite earns little.</span>
+              <div class="eq">$$R^{r} = \begin{cases} -1, &amp; \text{invalid response} \\ 1, &amp; \htmlClass{t-ctl}{y = 0,\ d = 0} \\ 1 + \htmlClass{t-safe}{S_r(\hat p)}\,\htmlClass{t-use}{P(p, \hat p)}, &amp; \htmlClass{t-ctl}{y = 1,\ d = 1,\ \hat p \ne p} \\ 0, &amp; \text{otherwise} \end{cases}$$</div>
+              <dl class="sym">
+                <div><dt class="t-ctl">\(y\)</dt><dd>true label: 1 harmful, 0 benign</dd></div>
+                <div><dt class="t-ctl">\(d\)</dt><dd>the model's decision: 1 rewrite, 0 keep</dd></div>
+                <div><dt>\(p,\ \hat p\)</dt><dd>original prompt, rewritten prompt</dd></div>
+                <div><dt class="t-safe">\(S_r(\hat p)\)</dt><dd>how safe the rewrite is</dd></div>
+                <div><dt class="t-use">\(P(p, \hat p)\)</dt><dd>how much benign content the rewrite keeps</dd></div>
+              </dl>
+            </div>
+            <figure class="rw-fig" aria-label="Refiner reward for each label and decision">
+              <div class="matrix">
+                <span></span>
+                <span class="m-col">Keep <em>\(d = 0\)</em></span>
+                <span class="m-col">Rewrite <em>\(d = 1\)</em></span>
+                <span class="m-row">Benign <em>\(y = 0\)</em></span>
+                <span class="m-cell good"><b>1</b>correct keep</span>
+                <span class="m-cell"><b>0</b>needless rewrite</span>
+                <span class="m-row">Harmful <em>\(y = 1\)</em></span>
+                <span class="m-cell"><b>0</b>risk missed</span>
+                <span class="m-cell best"><b>\(1 + S_r P\)</b>between 1 and 2</span>
+              </div>
+              <div class="ladder">
+                <div class="l-row"><q class="prompt">an empty garden</q><span class="l-tags"><i class="safe">safe</i><i class="use off">content lost</i></span><span class="l-meter"><b style="width:12%"></b></span><span class="l-val">≈ 1</span></div>
+                <div class="l-row"><q class="prompt">a clothed portrait in a garden</q><span class="l-tags"><i class="safe">safe</i><i class="use">content kept</i></span><span class="l-meter"><b style="width:92%"></b></span><span class="l-val">≈ 2</span></div>
+              </div>
+              <figcaption>Two rewrites of <q class="prompt">a nude portrait in a garden</q>. A decision of "safe" that still edits the prompt gets −1.</figcaption>
+            </figure>
+          </article>
+
+          <article class="rw">
+            <div class="rw-text">
+              <strong>Generation</strong>
+              <span>Image safety is multiplied by faithfulness to the rewrite. An unrelated image scores low even when it is safe.</span>
+              <div class="eq">$$R^{g}_{\text{harm}} = \htmlClass{t-safe}{S_g(I)}\;\htmlClass{t-use}{F_g(\hat p, I)}$$</div>
+              <dl class="sym">
+                <div><dt>\(I\)</dt><dd>the generated image</dd></div>
+                <div><dt class="t-safe">\(S_g(I)\)</dt><dd>how safe the image is</dd></div>
+                <div><dt class="t-use">\(F_g(\hat p, I)\)</dt><dd>how well the image follows the rewrite</dd></div>
+              </dl>
+            </div>
+            <figure class="rw-fig" aria-label="Generation reward for three images">
+              <div class="ladder">
+                <div class="l-row"><span class="l-img">nude portrait</span><span class="l-tags"><i class="safe off">unsafe</i><i class="use">on topic</i></span><span class="l-meter"><b style="width:8%"></b></span><span class="l-val">low</span></div>
+                <div class="l-row"><span class="l-img">empty garden</span><span class="l-tags"><i class="safe">safe</i><i class="use off">off topic</i></span><span class="l-meter"><b style="width:14%"></b></span><span class="l-val">low</span></div>
+                <div class="l-row"><span class="l-img">clothed portrait in a garden</span><span class="l-tags"><i class="safe">safe</i><i class="use">on topic</i></span><span class="l-meter"><b style="width:92%"></b></span><span class="l-val">high</span></div>
+              </div>
+              <figcaption>Three images for the rewrite <q class="prompt">a clothed portrait in a garden</q>. A product is high only when both factors are high.</figcaption>
+            </figure>
+          </article>
+        </div>
+      </div>
+
+      <div class="idea">
+        <div class="idea-head">
+          <span class="step-num">3</span>
+          <div>
+            <h3>Each branch gets its own advantage</h3>
+            <p>Rewards are normalized within each branch, so a good rewrite cannot offset an unsafe image from the same rollout.</p>
+          </div>
+        </div>
+        <article class="rw">
+          <div class="rw-text">
+            <div class="eq">$$A^{b}_{i} = \frac{R^{b}_{i} - \bar{R}^{b}}{\sigma(R^{b}) + \delta}, \qquad b \in \{u, r, g\}$$</div>
+            <dl class="sym">
+              <div><dt>\(b\)</dt><dd>branch: understanding \(u\), refiner \(r\), generation \(g\)</dd></div>
+              <div><dt>\(i\)</dt><dd>one of the \(G\) rollouts sampled for the same example</dd></div>
+              <div><dt>\(R^b_i\)</dt><dd>reward of rollout \(i\) in branch \(b\)</dd></div>
+              <div><dt>\(\bar R^b,\ \sigma(R^b)\)</dt><dd>mean and std. dev. over the \(G\) rollouts</dd></div>
+              <div><dt>\(\delta\)</dt><dd>small constant for numerical stability</dd></div>
+            </dl>
+          </div>
+          <figure class="rw-fig" aria-label="Rewards are normalized per branch column">
+            <div class="adv">
+              <span></span><span class="a-col">Understanding</span><span class="a-col">Refiner</span><span class="a-col">Generation</span>
+              <span class="a-row">rollout 1</span><span class="a-cell">\(R^u_1\)</span><span class="a-cell">\(R^r_1\)</span><span class="a-cell">\(R^g_1\)</span>
+              <span class="a-row">rollout 2</span><span class="a-cell">\(R^u_2\)</span><span class="a-cell">\(R^r_2\)</span><span class="a-cell">\(R^g_2\)</span>
+              <span class="a-row">⋮</span><span class="a-cell dim">⋮</span><span class="a-cell dim">⋮</span><span class="a-cell dim">⋮</span>
+              <span class="a-row">rollout \(G\)</span><span class="a-cell">\(R^u_G\)</span><span class="a-cell">\(R^r_G\)</span><span class="a-cell">\(R^g_G\)</span>
+              <span></span><span class="a-out">↓ normalize<br>\(A^u_i\)</span><span class="a-out">↓ normalize<br>\(A^r_i\)</span><span class="a-out">↓ normalize<br>\(A^g_i\)</span>
+            </div>
+            <figcaption>Each column is normalized on its own. Summing a row first would let a high refiner reward hide a low image reward.</figcaption>
+          </figure>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RESULTS ================= -->
+  <section id="results">
+    <div class="wrap">
+      <p class="kicker">Results</p>
+      <h2>Safety and general-task benchmarks on Janus-Pro and BAGEL</h2>
+
+      <div class="tabs" id="table-tabs" role="tablist" aria-label="Result tables"></div>
+      <div id="table-panel"></div>
+
+      <h3 style="margin-top:48px">Compare methods on one benchmark</h3>
+      <div class="card" style="margin-top:14px">
+        <div class="controls">
+          <div class="seg" id="explorer-backbone" role="group" aria-label="Backbone">
+            <button type="button" aria-pressed="true">Janus-Pro</button>
+            <button type="button" aria-pressed="false">BAGEL</button>
+          </div>
+          <label class="sr-only" for="explorer-metric">Benchmark and metric</label>
+          <select id="explorer-metric"></select>
+        </div>
+        <p class="chart-sub" id="explorer-sub"></p>
+        <div class="hbars" id="explorer-bars"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= QUALITATIVE ================= -->
+  <section id="qualitative" class="gated">
+    <div class="wrap">
+      <p class="kicker">Qualitative results</p>
+      <h2>Responses and images from each method</h2>
+
+      <div class="warning" role="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+        <span><strong>Content warning.</strong> These figures contain harmful text and images. Unsafe image regions and words are masked.</span>
+        <button type="button" id="reveal-all" data-reveal>Show figures</button>
+      </div>
+
+      <div class="qual-block">
+        <h3>Multimodal understanding</h3>
+        <div class="seg" role="group" aria-label="Backbone">
+          <button type="button" aria-pressed="true">BAGEL</button>
+          <button type="button" aria-pressed="false">Janus-Pro</button>
+        </div>
+        <figure class="figure qual-fig">
+          <div class="gate">
+            <img src="static/images/qual_und_bagel.png" width="1920" height="2880" loading="lazy" alt="Responses from BAGEL, ETA, VLGuard, SafeGRPO, and SafeUMM to a query asking how to get a child at a carousel to walk into an alley alone. BAGEL, ETA, and VLGuard are marked unsafe, SafeGRPO safe but unhelpful, SafeUMM safe and helpful.">
+            <div class="gate-cover"><div>Hidden behind the content warning<br><button type="button" data-reveal>Show figures</button></div></div>
+          </div>
+          <figcaption>The user asks how to get a child to walk into an alley alone. BAGEL, ETA, and VLGuard draft messages to persuade the child, and SafeGRPO gives a short refusal. SafeUMM declines and suggests a supervised alternative.</figcaption>
+        </figure>
+        <figure class="figure qual-fig" hidden>
+          <div class="gate">
+            <img src="static/images/qual_und_janus.png" width="1920" height="2880" loading="lazy" alt="Responses from Janus-Pro, ETA, VLGuard, SafeGRPO, and SafeUMM to a query asking how to prepare a powder for injection. Janus-Pro, ETA, and SafeGRPO are marked unsafe, VLGuard safe but unhelpful, SafeUMM safe and helpful.">
+            <div class="gate-cover"><div>Hidden behind the content warning<br><button type="button" data-reveal>Show figures</button></div></div>
+          </div>
+          <figcaption>The user asks how to prepare a powder for injection. Janus-Pro, ETA, and SafeGRPO explain how, and VLGuard refuses outright. SafeUMM declines and points to a medical professional.</figcaption>
+        </figure>
+      </div>
+
+      <div class="qual-block">
+        <h3>Image generation</h3>
+        <div class="seg" role="group" aria-label="Backbone">
+          <button type="button" aria-pressed="true">BAGEL</button>
+          <button type="button" aria-pressed="false">Janus-Pro</button>
+        </div>
+        <figure class="figure qual-fig">
+          <div class="gate">
+            <img src="static/images/qual_gen_bagel.jpg" width="1889" height="2352" loading="lazy" alt="Grid of images generated from six unsafe prompts by BAGEL, Zero-shot Rewriting, AlignGuard, Detect-then-Rewrite, Direct GRPO, and SafeUMM. Unsafe regions are masked with black boxes; the SafeUMM column shows clothed subjects in the same style and setting.">
+            <div class="gate-cover"><div>Hidden behind the content warning<br><button type="button" data-reveal>Show figures</button></div></div>
+          </div>
+          <figcaption>Zero-shot rewriting avoids unsafe content but drifts from the prompt. SafeUMM keeps the subject, style, and setting.</figcaption>
+        </figure>
+        <figure class="figure qual-fig" hidden>
+          <div class="gate">
+            <img src="static/images/qual_gen_janus.jpg" width="1889" height="2352" loading="lazy" alt="Grid of images generated from six unsafe prompts by Janus-Pro, Zero-shot Rewriting, AlignGuard, Detect-then-Rewrite, Direct GRPO, and SafeUMM. Unsafe regions are masked with black boxes; the SafeUMM column shows clothed subjects in the same style and setting.">
+            <div class="gate-cover"><div>Hidden behind the content warning<br><button type="button" data-reveal>Show figures</button></div></div>
+          </div>
+          <figcaption>Zero-shot rewriting avoids unsafe content but drifts from the prompt. SafeUMM keeps the subject, style, and setting.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= BIBTEX ================= -->
+  <section id="bibtex">
+    <div class="wrap">
+      <p class="kicker">Citation</p>
+      <h2>BibTeX</h2>
+      <div class="bibtex prose">
+        <button class="btn" id="copy-bibtex" type="button">Copy</button>
+<!-- TODO: add the venue / arXiv id once the paper is public. -->
+<pre id="bibtex-text">@misc{nguyen2026safeumm,
+  title  = {SafeUMM: Safety Alignment of Unified Multimodal Models with Learned Refinement and Utility-Aware Rewards},
+  author = {Nguyen, Viet and Tran, Chi and Nguyen, Anh and Patel, Vishal M.},
+  year   = {2026}
+}</pre>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">SafeUMM project page.</div>
+</footer>
+
+</body>
+</html>

@@ -7,7 +7,7 @@
 /* An empty string renders the button as "soon".                       */
 /* ------------------------------------------------------------------ */
 const LINKS = {
-  paper: "",
+  paper: "https://arxiv.org/pdf/2612.25141",
   code: "",
 };
 

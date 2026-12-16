@@ -7,7 +7,7 @@
 /* An empty string renders the button as "soon".                       */
 /* ------------------------------------------------------------------ */
 const LINKS = {
-  paper: "https://arxiv.org/pdf/2612.25141",
+  paper: "https://arxiv.org/abs/2612.25141",
   code: "",
 };
 
@@ -419,7 +419,7 @@ function initTables() {
 function initLinks() {
   $$("[data-link]").forEach((a) => {
     const url = LINKS[a.dataset.link];
-    if (url) { a.href = url; return; }
+    if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener"; return; }
     a.removeAttribute("href");
     a.setAttribute("aria-disabled", "true");
     a.insertAdjacentHTML("beforeend", ' <span class="soon">soon</span>');
